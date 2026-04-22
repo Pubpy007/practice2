@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <style>
+    body { font-family: sans-serif; background: #f0f2f5; display: flex; justify-content: center; padding: 20px; }
+    .container { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); width: 850px; }
+    .game-area { display: flex; gap: 20px; }
+    .board { display: grid; grid-template-columns: repeat(8, 65px); background: #444; border: 5px solid #333; }
+    .square { width: 65px; height: 65px; display: flex; justify-content: center; align-items: center; font-size: 35px; cursor: pointer; }
+    .dark { background: #8B4513; }
+    .light { background: #F5DEB3; }
+    .selected { background: #ffeb3b !important; }
+    .stats { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+    .card { background: #f8f9fa; padding: 15px; border-radius: 8px; border-left: 5px solid #667eea; }
+    .btn { padding: 10px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; background: #667eea; color: white; margin-top: 5px; }
+    #status { font-weight: bold; color: #d32f2f; min-height: 20px; margin-bottom: 10px; }
+    .loading { display: none; color: #2196F3; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>🎮 Classroom Checkers</h2>
+    <div id="status">ยินดีต้อนรับ! คุณเป็นคนเริ่มก่อน (สีดำ ⚫)</div>
+    
+    <div class="game-area">
+      <div id="board" class="board"></div>
+      
+      <div class="stats">
+        <div class="card">
+          <div>หมากของคุณ (⚫): <span id="blackCount">12</span></div>
+          <div>หมาก AI (⚪): <span id="whiteCount">12</span></div>
+        </div>
+        <div class="card">
+          <div>ระดับความยาก: 
+            <select id="diff" onchange="aiDifficulty = this.value">
+              <option value="easy">Easy 🐣</option>
+              <option value="medium" selected>Medium 🦊</option>
+              <option value="hard">Hard 🐉</option>
+            </select>
+          </div>
+        </div>
+        <button class="btn" onclick="resetGame()">🔄 เริ่มเกมใหม่</button>
+        <div id="loader" class="loading">⌛ AI กำลังคิด...</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const BOARD_SIZE = 8;
+    let board = [];
+    let selected = null;
+    let currentPlayer = 'black';
+    let aiDifficulty = 'medium';
+    let isGameOver = false;
+
+    function resetGame() {
+      board = Array(8).fill().map(() => Array(8).fill(''));
+      for(let r=0; r<3; r++) for(let c=0; c<8; c++) if((r+c)%2===1) board[r][c] = '⚫';
+      for(let r=5; r<8; r++) for(let c=0; c<8; c++) if((r+c)%2===1) board[r][c] = '⚪';
+      currentPlayer = 'black';
+      isGameOver = false;
+      selected = null;
+      document.getElementById('status').innerText = "ตาของคุณ (⚫)";
+      render();
+    }
+
+    function render() {
+      const container = document.getElementById('board');
+      container.innerHTML = '';
+      let b=0, w=0;
+      for(let r=0; r<8; r++) {
+        for(let c=0; c<8; c++) {
+          const div = document.createElement('div');
+          div.className = `square ${(r+c)%2===1?'dark':'light'}`;
+          if(selected && selected[0]===r && selected[1]===c) div.classList.add('selected');
+          div.innerText = board[r][c];
+          div.onclick = () => handleClick(r, c);
+          container.appendChild(div);
+          if(board[r][c]==='⚫'||board[r][c]==='🔴') b++;
+          if(board[r][c]==='⚪'||board[r][c]==='🔵') w++;
+        }
+      }
+      document.getElementById('blackCount').innerText = b;
+      document.getElementById('whiteCount').innerText = w;
+    }
+
+    function handleClick(r, c) {
+      if(isGameOver || currentPlayer !== 'black') return;
+
+      if(!selected) {
+        if(board[r][c]==='⚫' || board[r][c]==='🔴') {
+          selected = [r, c];
+          render();
+        }
+      } else {
+        const [fr, fc] = selected;
+        selected = null;
+        if(fr===r && fc===c) { render(); return; }
+        
+        google.script.run.withSuccessHandler(res => {
+          if(res.success) {
+            board = res.board;
+            if(res.gameOver) { endGame("คุณชนะ!"); }
+            else { 
+              currentPlayer = 'white';
+              document.getElementById('status').innerText = "🤖 ตา AI กำลังเดิน...";
+              triggerAI(); 
+            }
+          }
+          render();
+        }).validateAndExecuteMove(board, fr, fc, r, c, 'black');
+      }
+    }
+
+    function triggerAI() {
+      document.getElementById('loader').style.display = 'block';
+      google.script.run.withSuccessHandler(res => {
+        document.getElementById('loader').style.display = 'none';
+        if(res.success) {
+          board = res.board;
+          if(res.gameOver) { endGame("AI ชนะ!"); }
+          else { 
+            currentPlayer = 'black'; 
+            document.getElementById('status').innerText = "ตาของคุณ (⚫)";
+          }
+        }
+        render();
+      }).makeAIMove(board, aiDifficulty);
+    }
+
+    function endGame(msg) {
+      isGameOver = true;
+      document.getElementById('status').innerText = "🏁 จบเกม: " + msg;
+    }
+
+    window.onload = resetGame;
+  </script>
+</body>
+</html>
